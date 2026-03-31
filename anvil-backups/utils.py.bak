@@ -1,0 +1,100 @@
+import json
+import logging
+import threading
+import urllib.parse
+import urllib.request
+from typing import List
+
+import numpy as np
+from dataclasses import dataclass
+from control.workcell_config import ArmsControlConfig
+from geometry_msgs.msg import PoseStamped
+
+
+@dataclass
+class RobotConfig:
+    """Robot-specific configuration for quest teleop control."""
+
+    arms_control_config: ArmsControlConfig  # Full config from YAML
+    rest_position_left: List[float]  # IK null space rest pose for left arm
+    rest_position_right: List[float]  # IK null space rest pose for right arm
+    gripper_max: float  # Max gripper opening
+    controller_to_gripper_matrix: np.ndarray  # 4x4 transform matrix
+    controller_T_pivot: np.ndarray  # 4x4 transform matrix from controller to pivot point. This can be used to lock the user's wrist to the robot wrist
+
+    @property
+    def arm_type(self) -> str:
+        """Return the arm type from the underlying config."""
+        return self.arms_control_config.arm_type
+
+    def base_frame(self, arm_id: str) -> str:
+        """Get base frame for an arm using dynamics_start_link."""
+        return self.arms_control_config.dynamics_start_link(arm_id)
+
+    def tcp_link(self, arm_id: str) -> str:
+        """Get TCP (tool center point) link for an arm."""
+        return self.arms_control_config.tcp_link(arm_id)
+
+
+def publish_pose(publisher, position, orientation, frame_id: str, stamp=None):
+    """Publish a PoseStamped using the provided publisher.
+
+    Args:
+        publisher: ROS publisher for PoseStamped.
+        position: iterable of x, y, z.
+        orientation: iterable quaternion x, y, z, w.
+        frame_id: Frame id for the message header.
+        stamp: Optional Time for header.stamp (e.g. from get_clock().now().to_msg()).
+    """
+    pose_msg = PoseStamped()
+    if stamp is not None:
+        pose_msg.header.stamp = stamp
+    pose_msg.header.frame_id = frame_id
+    pose_msg.pose.position.x = position[0]
+    pose_msg.pose.position.y = position[1]
+    pose_msg.pose.position.z = position[2]
+    pose_msg.pose.orientation.x = orientation[0]
+    pose_msg.pose.orientation.y = orientation[1]
+    pose_msg.pose.orientation.z = orientation[2]
+    pose_msg.pose.orientation.w = orientation[3]
+    publisher.publish(pose_msg)
+
+
+class WebAppClient:
+    """Non-blocking HTTP client for the workcell web app's tRPC API."""
+
+    def __init__(self, base_url: str, logger=None):
+        self._base_url = base_url.rstrip("/")
+        self._logger = logger or logging.getLogger(__name__)
+
+    def post(self, procedure: str, payload: dict | None = None):
+        """Fire-and-forget POST to a tRPC mutation."""
+        self._request("POST", procedure, payload)
+
+    def get(self, procedure: str, payload: dict | None = None):
+        """Fire-and-forget GET to a tRPC query."""
+        self._request("GET", procedure, payload)
+
+    def _request(self, method: str, procedure: str, payload: dict | None):
+        def _do():
+            url = f"{self._base_url}/trpc/{procedure}"
+            if method == "GET":
+                if payload is not None:
+                    encoded = urllib.parse.quote(json.dumps(payload))
+                    url = f"{url}?input={encoded}"
+                data = None
+            else:
+                # POST/mutations: always send a JSON body (empty object if no payload)
+                data = json.dumps(payload or {}).encode("utf-8")
+            req = urllib.request.Request(
+                url, data=data,
+                headers={"Content-Type": "application/json"} if data else {},
+                method=method,
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    self._logger.info(f"[WebApp] {method} {procedure}: {resp.read().decode()}")
+            except Exception as e:
+                self._logger.error(f"[WebApp] {method} {procedure} failed: {e}")
+
+        threading.Thread(target=_do, daemon=True).start()

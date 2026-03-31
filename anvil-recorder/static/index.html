@@ -1,0 +1,1777 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Anvil LeRobot Recorder</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f1117;
+      color: #e0e0e0;
+      min-height: 100vh;
+    }
+
+    header {
+      background: #1a1d27;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #2a2d37;
+    }
+    header h1 { font-size: 16px; font-weight: 600; }
+    .status-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      display: inline-block; margin-right: 6px;
+    }
+    .status-dot.connected { background: #4caf50; }
+    .status-dot.disconnected { background: #f44336; }
+    .status-bar { display: flex; align-items: center; gap: 16px; font-size: 12px; }
+
+    .recording-indicator {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      color: #f44336;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .recording-indicator.active { display: flex; }
+    .rec-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #f44336;
+      animation: pulse 1s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    /* Two-column layout */
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      height: calc(100vh - 45px);
+      overflow: hidden;
+    }
+
+    /* Left: cameras */
+    .left-col { padding: 12px; overflow-y: auto; }
+    .cameras {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .cam-box {
+      background: #1a1d27;
+      border-radius: 6px;
+      overflow: hidden;
+      position: relative;
+    }
+    .cam-box .label {
+      position: absolute;
+      top: 4px; left: 6px;
+      background: rgba(0,0,0,0.7);
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-size: 10px;
+      z-index: 1;
+    }
+    .cam-box img {
+      width: 100%;
+      height: auto;
+      display: block;
+      min-height: 120px;
+      background: #000;
+    }
+
+    /* Right panel */
+    .right-col {
+      background: #1a1d27;
+      border-left: 1px solid #2a2d37;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid #2a2d37;
+      background: #161921;
+    }
+    .tab {
+      flex: 1;
+      padding: 10px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      color: #666;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+    }
+    .tab:hover { color: #aaa; }
+    .tab.active { color: #4a9eff; border-bottom-color: #4a9eff; }
+
+    .tab-content { display: none; flex: 1; overflow-y: auto; }
+    .tab-content.active { display: flex; flex-direction: column; }
+
+    .panel-section {
+      padding: 12px 14px;
+      border-bottom: 1px solid #2a2d37;
+    }
+    .panel-section h3 {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: #666;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+    }
+
+    /* Collapsible */
+    .collapsible-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .collapsible-header h3 { margin-bottom: 0; }
+    .collapse-icon {
+      font-size: 10px;
+      color: #666;
+      transition: transform 0.2s;
+    }
+    .collapsible-header.collapsed .collapse-icon { transform: rotate(-90deg); }
+    .collapsible-body { overflow: hidden; transition: max-height 0.2s ease; }
+    .collapsible-body.collapsed { max-height: 0 !important; padding-top: 0; }
+
+    /* Form elements */
+    label { font-size: 11px; color: #888; display: block; margin-bottom: 3px; }
+    input, select {
+      width: 100%;
+      background: #0f1117;
+      border: 1px solid #2a2d37;
+      color: #e0e0e0;
+      padding: 6px 10px;
+      border-radius: 4px;
+      font-size: 13px;
+      margin-bottom: 8px;
+    }
+    input:focus { outline: none; border-color: #4a9eff; }
+
+    button {
+      padding: 6px 16px;
+      border: none;
+      border-radius: 4px;
+      font-size: 13px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .btn-start { background: #4caf50; color: #fff; width: 100%; padding: 8px; }
+    .btn-start:hover { background: #45a049; }
+    .btn-stop { background: #f44336; color: #fff; width: 100%; padding: 8px; }
+    .btn-stop:hover { background: #e53935; }
+    .btn-primary { background: #4a9eff; color: #fff; }
+    .btn-primary:hover { background: #3a8eef; }
+    .btn-secondary { background: #2a2d37; color: #e0e0e0; }
+    .btn-secondary:hover { background: #3a3d47; }
+    .btn-danger { background: #f44336; color: #fff; font-size: 11px; padding: 3px 8px; }
+    .btn-sm { font-size: 11px; padding: 4px 10px; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.loading { position: relative; color: transparent !important; pointer-events: none; }
+    button.loading::after {
+      content: '';
+      position: absolute;
+      top: 50%; left: 50%;
+      width: 14px; height: 14px;
+      margin: -7px 0 0 -7px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .btn-row { display: flex; gap: 8px; }
+    .btn-row button { flex: 1; }
+    .status-toast {
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      margin-top: 4px;
+      display: none;
+    }
+    .status-toast.show { display: block; }
+    .status-toast.success { background: rgba(76,175,80,0.15); color: #4caf50; }
+    .status-toast.error { background: rgba(244,67,54,0.15); color: #f44336; }
+    .status-toast.info { background: rgba(74,158,255,0.15); color: #4a9eff; }
+
+    .dataset-info { font-size: 11px; color: #4a9eff; margin-top: 4px; }
+
+    /* Joint states */
+    .joint-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+      font-size: 11px;
+      font-family: monospace;
+      padding-top: 8px;
+    }
+    .joint-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 1px 4px;
+      border-radius: 2px;
+    }
+    .joint-row:nth-child(odd) { background: rgba(255,255,255,0.03); }
+    .joint-name { color: #888; }
+    .joint-val { color: #4a9eff; }
+
+    /* Episode list - full view */
+    .episode-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      border-bottom: 1px solid #1f222c;
+      font-size: 12px;
+    }
+    .episode-item:hover { background: rgba(255,255,255,0.02); }
+    .episode-meta { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+    .episode-title { font-weight: 600; font-size: 13px; }
+    .episode-task { color: #888; font-size: 11px; }
+    .episode-stats { color: #555; font-size: 10px; }
+    .episode-actions { display: flex; gap: 4px; align-items: center; }
+    .no-episodes { color: #555; font-size: 12px; padding: 20px; text-align: center; }
+
+    /* Dataset cards in episodes tab */
+    .dataset-card {
+      background: #161921;
+      border: 1px solid #2a2d37;
+      border-radius: 6px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+    .dataset-card:hover { border-color: #4a9eff; }
+    .dataset-card.active { border-color: #4a9eff; background: #1a2030; }
+    .dataset-card-name { font-weight: 600; font-size: 13px; }
+    .dataset-card-stats { font-size: 11px; color: #888; margin-top: 2px; }
+
+    .shortcut-hint {
+      font-size: 10px;
+      color: #555;
+      text-align: center;
+      margin-top: 6px;
+    }
+
+    /* Topic checkboxes */
+    .topic-grid { display: flex; flex-direction: column; gap: 3px; }
+    .topic-check {
+      font-size: 11px;
+      color: #aaa;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      margin-bottom: 0;
+      padding: 2px 0;
+    }
+    .topic-check input[type="checkbox"] {
+      width: auto;
+      margin: 0;
+      accent-color: #4a9eff;
+    }
+
+    /* Upload section */
+    .upload-msg { font-size: 11px; color: #888; margin-top: 6px; }
+
+    /* Separator */
+    .sep { height: 1px; background: #2a2d37; margin: 8px 0; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #2a2d37; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3a3d47; }
+
+    /* Chart modal overlay */
+    .chart-modal-overlay {
+      display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+      background: rgba(0,0,0,0.85); z-index: 1000; align-items: center; justify-content: center;
+      flex-direction: column; cursor: pointer;
+    }
+    .chart-modal-overlay.open { display: flex; }
+    .chart-modal-overlay canvas {
+      background: #0f1117; border: 1px solid #2a2d37; border-radius: 6px;
+      max-width: 95vw; max-height: 75vh;
+    }
+    .chart-modal-header {
+      color: #ccc; font-size: 14px; font-weight: 600; margin-bottom: 8px;
+    }
+    .chart-modal-hint {
+      color: #555; font-size: 11px; margin-top: 8px;
+    }
+    .chart-modal-legend {
+      display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px;
+      font-size: 10px; font-family: monospace;
+    }
+    .chart-modal-legend .obs-legend-item { color: #aaa; }
+
+    /* Replay tab */
+    .replay-arm-group h4 { font-size: 11px; text-transform: uppercase; color: #666; letter-spacing: 0.5px; margin: 6px 0 4px; }
+    .replay-slider-row { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+    .replay-slider-row label { width: 42px; color: #888; margin: 0; font-size: 10px; font-family: monospace; flex-shrink: 0; }
+    .replay-slider-row input[type="range"] { flex: 1; margin: 0; height: 16px; }
+    .replay-slider-row .slider-val { width: 52px; text-align: right; color: #4a9eff; font-size: 10px; font-family: monospace; flex-shrink: 0; }
+
+    /* Observation tab */
+    .obs-arm-toggles {
+      display: flex; gap: 12px; margin-bottom: 10px;
+    }
+    .obs-arm-toggles label {
+      font-size: 12px; color: #ccc; display: flex; align-items: center; gap: 6px; cursor: pointer; margin: 0;
+    }
+    .obs-arm-toggles input[type="checkbox"] { width: auto; margin: 0; accent-color: #4a9eff; }
+    .obs-chart-section { margin-bottom: 14px; }
+    .obs-chart-section h4 {
+      font-size: 11px; text-transform: uppercase; color: #666; letter-spacing: 0.5px; margin-bottom: 4px;
+    }
+    .obs-chart-wrap {
+      background: #0f1117; border: 1px solid #2a2d37; border-radius: 4px;
+      position: relative; width: 100%;
+    }
+    .obs-chart-wrap canvas { width: 100%; height: 180px; display: block; cursor: pointer; }
+    .obs-legend {
+      display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 4px 6px;
+      font-size: 9px; font-family: monospace; border-top: 1px solid #2a2d37;
+    }
+    .obs-legend-item { display: flex; align-items: center; gap: 3px; color: #888; }
+    .obs-legend-swatch { width: 10px; height: 3px; border-radius: 1px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Anvil LeRobot Recorder</h1>
+    <div class="status-bar">
+      <div class="recording-indicator" id="recIndicator">
+        <div class="rec-dot"></div>
+        <span>REC <span id="recTimer">0:00</span> (<span id="recFrames">0</span> frames)</span>
+      </div>
+      <div>
+        <span class="status-dot" id="rosDot"></span>
+        <span id="rosStatus">Disconnected</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Chart zoom modal -->
+  <div class="chart-modal-overlay" id="chartModal" onclick="closeChartModal()">
+    <div class="chart-modal-header" id="chartModalTitle"></div>
+    <canvas id="chartModalCanvas" width="1200" height="500"></canvas>
+    <div class="chart-modal-legend" id="chartModalLegend"></div>
+    <div class="chart-modal-hint">Click anywhere to close &middot; Scroll to zoom Y-axis &middot; Shift+Scroll to zoom time</div>
+  </div>
+
+  <div class="layout">
+    <!-- Left: Cameras -->
+    <div class="left-col">
+      <div class="cameras">
+        <div class="cam-box" id="cam_box_cam_waist">
+          <div class="label">Waist</div>
+          <img id="cam_waist" alt="waist camera">
+        </div>
+        <div class="cam-box" id="cam_box_cam_chest">
+          <div class="label">Chest</div>
+          <img id="cam_chest" alt="chest camera">
+        </div>
+        <div class="cam-box" id="cam_box_cam_wrist_l">
+          <div class="label">Wrist L</div>
+          <img id="cam_wrist_l" alt="left wrist camera">
+        </div>
+        <div class="cam-box" id="cam_box_cam_wrist_r">
+          <div class="label">Wrist R</div>
+          <img id="cam_wrist_r" alt="right wrist camera">
+        </div>
+      </div>
+      <div style="margin-top:8px;padding:6px 10px;background:#1a1d27;border-radius:6px;font-size:11px;color:#666;">
+        <b style="color:#888;">Quest Controls:</b>
+        <b style="color:#4caf50;">Y</b> = Start Recording &nbsp;
+        <b style="color:#f44336;">B</b> = Stop Recording &nbsp;
+        <b style="color:#ff9800;">X</b> = Delete Last Episode
+      </div>
+    </div>
+
+    <!-- Right: Panel with tabs -->
+    <div class="right-col">
+      <div class="tabs">
+        <div class="tab active" data-tab="record" onclick="switchTab('record')">Record</div>
+        <div class="tab" data-tab="observe" onclick="switchTab('observe')">Observe</div>
+        <div class="tab" data-tab="replay" onclick="switchTab('replay')">Replay</div>
+        <div class="tab" data-tab="episodes" onclick="switchTab('episodes')">Episodes</div>
+        <div class="tab" data-tab="upload" onclick="switchTab('upload')">Upload</div>
+      </div>
+
+      <!-- TAB: Record -->
+      <div class="tab-content active" id="tab-record">
+        <!-- Dataset -->
+        <div class="panel-section">
+          <h3>Dataset</h3>
+          <label>Existing</label>
+          <select id="datasetSelect">
+            <option value="">-- select --</option>
+          </select>
+          <button class="btn-primary" id="btnLoad" onclick="selectDataset()" style="width:100%;">Load</button>
+          <div class="status-toast" id="loadStatus"></div>
+          <label style="margin-top:8px;">Or create new</label>
+          <input type="text" id="datasetName" placeholder="my_new_dataset">
+          <label>Robot Type</label>
+          <input type="text" id="robotType" value="anvil_openarm">
+          <div class="btn-row">
+            <button class="btn-primary" id="btnCreate" onclick="createDataset()">Create</button>
+          </div>
+          <div class="status-toast" id="createStatus"></div>
+          <div class="dataset-info" id="datasetInfo"></div>
+        </div>
+
+        <!-- Recording -->
+        <div class="panel-section">
+          <h3>Recording</h3>
+          <label>Language Instruction</label>
+          <div style="display:flex;gap:6px;">
+            <input type="text" id="taskInput" placeholder="pick up the red cup and place it on the plate" oninput="syncQuestTask()" style="flex:1;margin-bottom:0;">
+            <button class="btn-primary btn-sm" id="btnSetTask" onclick="setTask()" style="white-space:nowrap;">Set</button>
+          </div>
+          <div class="status-toast" id="taskStatus"></div>
+
+          <div class="collapsible-header collapsed" onclick="toggleCollapse(this)" style="margin:8px 0 4px;">
+            <label style="margin:0;cursor:pointer;">Topics to Record</label>
+            <span class="collapse-icon">&#9660;</span>
+          </div>
+          <div class="collapsible-body collapsed" id="topicsBody">
+            <div class="topic-grid" style="padding-top:4px;">
+              <label class="topic-check"><input type="checkbox" value="/joint_states" checked> /joint_states</label>
+              <label class="topic-check"><input type="checkbox" value="/follower_l_forward_position_controller/commands" checked> /follower_l_.../commands</label>
+              <label class="topic-check"><input type="checkbox" value="/follower_r_forward_position_controller/commands" checked> /follower_r_.../commands</label>
+              <label class="topic-check"><input type="checkbox" value="/cam_waist/image_raw/compressed" checked> cam_waist</label>
+              <label class="topic-check"><input type="checkbox" value="/cam_chest/image_raw/compressed" checked> cam_chest</label>
+              <label class="topic-check"><input type="checkbox" value="/cam_wrist_l/image_raw/compressed" checked> cam_wrist_l</label>
+              <label class="topic-check"><input type="checkbox" value="/cam_wrist_r/image_raw/compressed" checked> cam_wrist_r</label>
+            </div>
+            <div style="margin-top:4px;">
+              <button class="btn-secondary btn-sm" onclick="toggleAllTopics(true)">All</button>
+              <button class="btn-secondary btn-sm" onclick="toggleAllTopics(false)">None</button>
+            </div>
+          </div>
+
+          <div class="btn-row" style="margin-top:8px;">
+            <button class="btn-start" id="btnStart" onclick="startRecording()" disabled>Start</button>
+            <button class="btn-stop" id="btnStop" onclick="stopRecording()" disabled>Stop</button>
+          </div>
+          <div class="status-toast" id="recStatus"></div>
+          <div class="shortcut-hint">Press <b>Space</b> to toggle recording</div>
+        </div>
+
+        <!-- Camera toggles -->
+        <div class="panel-section">
+          <h3>Camera Views</h3>
+          <div class="topic-grid">
+            <label class="topic-check"><input type="checkbox" data-cam="cam_waist" checked onchange="toggleCam(this)"> Waist</label>
+            <label class="topic-check"><input type="checkbox" data-cam="cam_chest" checked onchange="toggleCam(this)"> Chest</label>
+            <label class="topic-check"><input type="checkbox" data-cam="cam_wrist_l" checked onchange="toggleCam(this)"> Wrist L</label>
+            <label class="topic-check"><input type="checkbox" data-cam="cam_wrist_r" checked onchange="toggleCam(this)"> Wrist R</label>
+          </div>
+        </div>
+
+        <!-- Joint States (collapsible) -->
+        <div class="panel-section">
+          <div class="collapsible-header collapsed" onclick="toggleCollapse(this)">
+            <h3>Joint States</h3>
+            <span class="collapse-icon">&#9660;</span>
+          </div>
+          <div class="collapsible-body collapsed" id="jointBody">
+            <div class="joint-grid" id="jointGrid"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: Observe -->
+      <div class="tab-content" id="tab-observe">
+        <div class="panel-section">
+          <h3>Live Observation</h3>
+          <div class="obs-arm-toggles">
+            <label><input type="checkbox" id="obsLeftArm" checked onchange="obsArmChanged()"> Left Arm</label>
+            <label><input type="checkbox" id="obsRightArm" checked onchange="obsArmChanged()"> Right Arm</label>
+          </div>
+          <div class="obs-chart-section" id="obsLeftSection">
+            <h4>Left Arm</h4>
+            <div class="obs-chart-wrap">
+              <canvas id="obsLeftCanvas" width="700" height="180"></canvas>
+              <div class="obs-legend" id="obsLeftLegend"></div>
+            </div>
+          </div>
+          <div class="obs-chart-section" id="obsRightSection">
+            <h4>Right Arm</h4>
+            <div class="obs-chart-wrap">
+              <canvas id="obsRightCanvas" width="700" height="180"></canvas>
+              <div class="obs-legend" id="obsRightLegend"></div>
+            </div>
+          </div>
+          <div style="font-size:10px;color:#555;margin-top:4px;">
+            Rolling 10s window at 10Hz. <span style="color:#888;">&#x2500;&#x2500;&#x2500;</span> solid = action (commands) &nbsp; <span style="color:#888;">&#x2508;&#x2508;&#x2508;</span> dotted = state (encoders)
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: Replay -->
+      <div class="tab-content" id="tab-replay">
+        <div class="panel-section">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h3>Joint Control</h3>
+            <button class="btn-secondary btn-sm" onclick="readCurrentJoints()">Read Current</button>
+          </div>
+          <div class="replay-arm-group">
+            <h4>Left Arm</h4>
+            <div id="slidersLeft"></div>
+            <h4 style="margin-top:8px;">Right Arm</h4>
+            <div id="slidersRight"></div>
+          </div>
+        </div>
+        <div class="panel-section">
+          <h3>Episode Replay</h3>
+          <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;">
+            <select id="replayEpisodeSelect" style="flex:1;margin:0;"></select>
+            <button class="btn-primary btn-sm" id="btnReplayLoad" onclick="loadReplayEpisode()">Load</button>
+          </div>
+          <div class="dataset-info" id="replayInfo"></div>
+
+          <label style="margin-top:6px;">Speed: <span id="replaySpeedLabel">1.0x</span></label>
+          <input type="range" id="replaySpeed" min="0.25" max="2" step="0.25" value="1" oninput="setReplaySpeed(this.value)">
+
+          <label>Frame: <span id="replayFrameLabel">0 / 0</span></label>
+          <input type="range" id="replayTimeline" min="0" max="0" value="0" oninput="seekReplay(this.value)">
+
+          <div class="btn-row" style="margin-top:8px;">
+            <button class="btn-start" id="btnReplayPlay" onclick="playReplay()" disabled>Play</button>
+            <button class="btn-secondary" id="btnReplayPause" onclick="pauseReplay()" disabled>Pause</button>
+            <button class="btn-stop" id="btnReplayStop" onclick="stopReplay()" disabled>Stop</button>
+          </div>
+          <div class="status-toast" id="replayStatus"></div>
+        </div>
+      </div>
+
+      <!-- TAB: Episodes -->
+      <div class="tab-content" id="tab-episodes">
+        <div class="panel-section">
+          <h3>Datasets</h3>
+          <div id="datasetCards"></div>
+        </div>
+        <div class="panel-section" style="flex:1;border-bottom:none;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <h3 style="margin-bottom:0;">Episodes</h3>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <span id="episodeCount" style="font-size:11px;color:#555;"></span>
+              <button class="btn-secondary btn-sm" id="btnReload" onclick="forceReloadEpisodes()" title="Reload episodes from disk">Reload</button>
+              <button class="btn-primary btn-sm" id="btnViewer" onclick="openViewer()" title="Open in Rerun viewer">Viewer</button>
+            </div>
+          </div>
+          <div id="episodeList" style="flex:1;overflow-y:auto;"></div>
+          <div id="viewerMsg" style="font-size:10px;color:#555;margin-top:6px;"></div>
+        </div>
+      </div>
+
+      <!-- TAB: Upload -->
+      <div class="tab-content" id="tab-upload">
+        <div class="panel-section">
+          <h3>Upload to HuggingFace</h3>
+          <p style="font-size:11px;color:#666;margin-bottom:12px;">
+            Upload the current dataset directly to a HuggingFace repository
+            in LeRobot v2 format.
+          </p>
+          <label>Repository ID</label>
+          <input type="text" id="hfRepoId" placeholder="username/anvil-dataset">
+          <label>HF Token (optional if logged in via CLI)</label>
+          <input type="password" id="hfToken" placeholder="hf_...">
+          <label>Visibility</label>
+          <select id="hfPrivate">
+            <option value="true">Private</option>
+            <option value="false">Public</option>
+          </select>
+          <button class="btn-primary" onclick="uploadHF()" id="btnUpload" style="width:100%;">Upload Dataset</button>
+          <div class="upload-msg" id="uploadMsg"></div>
+        </div>
+        <div class="panel-section">
+          <h3>Dataset Info</h3>
+          <pre id="datasetInfoJson" style="font-size:10px;color:#888;white-space:pre-wrap;word-break:break-all;"></pre>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const CAM_NAMES = ['cam_waist', 'cam_chest', 'cam_wrist_l', 'cam_wrist_r'];
+    let obsActive = false;
+    let currentDataset = null;
+    let isRecording = false;
+    let recStartTime = 0;
+    let recTimerInterval = null;
+    let allDatasets = [];
+    let lastEpisodesVersion = -1;
+    let cachedEpisodes = [];
+
+    // --- Loading & status helpers ---
+    function btnLoading(btn, loading) {
+      if (typeof btn === 'string') btn = document.getElementById(btn);
+      if (!btn) return;
+      if (loading) { btn.classList.add('loading'); btn.disabled = true; }
+      else { btn.classList.remove('loading'); btn.disabled = false; }
+    }
+    function showToast(id, msg, type, duration) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = msg;
+      el.className = 'status-toast show ' + (type || 'info');
+      if (duration !== 0) setTimeout(() => { el.className = 'status-toast'; }, duration || 4000);
+    }
+
+    // --- Tabs ---
+    function switchTab(name) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.toggle('active', c.id === 'tab-' + name));
+      if (name === 'episodes') { loadDatasetCards(); loadEpisodes(); }
+      if (name === 'upload') loadDatasetInfoJson();
+      // Observation tab lifecycle
+      obsActive = (name === 'observe');
+      if (obsActive) {
+        connectObservationWS();
+        buildObsLegends();
+        renderObsCharts();
+      }
+      // Replay tab lifecycle
+      if (name === 'replay') {
+        initReplayTab();
+        populateReplayEpisodes();
+        if (!replayStatusInterval) replayStatusInterval = setInterval(pollReplayStatus, 200);
+        connectReplayJointWS();
+      } else {
+        if (replayStatusInterval) { clearInterval(replayStatusInterval); replayStatusInterval = null; }
+        if (replayJointWs) { replayJointWs.close(); replayJointWs = null; }
+      }
+    }
+
+    // --- Collapsible ---
+    function toggleCollapse(header) {
+      header.classList.toggle('collapsed');
+      const body = header.nextElementSibling;
+      body.classList.toggle('collapsed');
+    }
+
+    // --- Voice announcements ---
+    function speak(text) {
+      if ('speechSynthesis' in window) {
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 1.1;
+        u.pitch = 1.0;
+        u.volume = 1.0;
+        speechSynthesis.speak(u);
+      }
+    }
+
+    // --- Spacebar toggle ---
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') {
+        e.preventDefault();
+        if (isRecording) stopRecording();
+        else startRecording();
+      }
+    });
+
+    // --- Camera WebSocket ---
+    function connectCameraWS() {
+      const ws = new WebSocket(`ws://${location.host}/ws/cameras`);
+      ws.binaryType = 'arraybuffer';
+      ws.onmessage = (evt) => {
+        const data = new Uint8Array(evt.data);
+        if (data.length < 2) return;
+        const camIdx = data[0];
+        const jpeg = data.slice(1);
+        const blob = new Blob([jpeg], { type: 'image/jpeg' });
+        const url = URL.createObjectURL(blob);
+        const img = document.getElementById(CAM_NAMES[camIdx]);
+        if (img) {
+          const oldUrl = img.src;
+          img.src = url;
+          if (oldUrl.startsWith('blob:')) URL.revokeObjectURL(oldUrl);
+        }
+      };
+      ws.onclose = () => setTimeout(connectCameraWS, 2000);
+      ws.onerror = () => ws.close();
+    }
+
+    // --- Joint State WebSocket ---
+    function connectJointWS() {
+      const ws = new WebSocket(`ws://${location.host}/ws/joints`);
+      ws.onmessage = (evt) => {
+        const data = JSON.parse(evt.data);
+        const grid = document.getElementById('jointGrid');
+        let html = '';
+        for (let i = 0; i < data.names.length; i++) {
+          const name = data.names[i].replace('follower_', '');
+          const val = data.position[i].toFixed(3);
+          html += `<div class="joint-row"><span class="joint-name">${name}</span><span class="joint-val">${val}</span></div>`;
+        }
+        grid.innerHTML = html;
+      };
+      ws.onclose = () => setTimeout(connectJointWS, 2000);
+      ws.onerror = () => ws.close();
+    }
+
+    // --- Status polling ---
+    let prevRecState = 'idle';
+
+    async function pollStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        const dot = document.getElementById('rosDot');
+        const txt = document.getElementById('rosStatus');
+        if (data.ros_connected) {
+          dot.className = 'status-dot connected';
+          txt.textContent = 'ROS Connected';
+        } else {
+          dot.className = 'status-dot disconnected';
+          txt.textContent = 'Disconnected';
+        }
+        const hasDataset = !!data.dataset;
+        const connected = data.ros_connected;
+        const recState = data.recorder?.state || 'idle';
+        const recStatusEl = document.getElementById('recStatus');
+        document.getElementById('btnStart').disabled = !hasDataset || !connected || recState !== 'idle';
+        document.getElementById('btnStop').disabled = recState !== 'recording';
+        // Don't re-enable start/stop while loading spinner is active
+        if (document.getElementById('btnStart').classList.contains('loading'))
+          document.getElementById('btnStart').disabled = true;
+        if (document.getElementById('btnStop').classList.contains('loading'))
+          document.getElementById('btnStop').disabled = true;
+
+        const indicator = document.getElementById('recIndicator');
+        if (recState === 'recording') {
+          indicator.classList.add('active');
+          document.getElementById('recFrames').textContent = data.recorder.current_frames;
+          recStatusEl.textContent = `Writing frames... (${data.recorder.current_frames} frames)`;
+          recStatusEl.className = 'status-toast show info';
+          if (!isRecording) {
+            isRecording = true;
+            recStartTime = Date.now();
+            recTimerInterval = setInterval(updateRecTimer, 100);
+            speak('Recording started');
+          }
+        } else if (recState === 'finalizing') {
+          indicator.classList.add('active');
+          recStatusEl.textContent = 'Saving episode... encoding video & writing parquet';
+          recStatusEl.className = 'status-toast show info';
+        } else {
+          indicator.classList.remove('active');
+          if (isRecording) {
+            isRecording = false;
+            if (recTimerInterval) clearInterval(recTimerInterval);
+            document.getElementById('recTimer').textContent = '0:00';
+            speak('Recording stopped');
+            recStatusEl.textContent = 'Episode saved successfully';
+            recStatusEl.className = 'status-toast show success';
+            setTimeout(() => { recStatusEl.className = 'status-toast'; }, 4000);
+          } else if (prevRecState === 'finalizing') {
+            recStatusEl.textContent = 'Episode saved successfully';
+            recStatusEl.className = 'status-toast show success';
+            setTimeout(() => { recStatusEl.className = 'status-toast'; }, 4000);
+          }
+        }
+
+        // Check episode version — only fetch if changed
+        try {
+          const vRes = await fetch('/api/episodes/version');
+          const vData = await vRes.json();
+          if (vData.version !== lastEpisodesVersion) {
+            lastEpisodesVersion = vData.version;
+            await loadEpisodes();
+            loadDatasetList();
+          }
+        } catch(e2) {}
+
+        prevRecState = recState;
+      } catch (e) {}
+    }
+
+    // --- Dataset management ---
+    async function loadDatasetList() {
+      try {
+        const res = await fetch('/api/datasets');
+        allDatasets = await res.json();
+        const select = document.getElementById('datasetSelect');
+        select.innerHTML = '<option value="">-- select existing --</option>';
+        for (const ds of allDatasets) {
+          const opt = document.createElement('option');
+          opt.value = ds.name;
+          opt.textContent = `${ds.name} (${ds.total_episodes} ep, ${ds.total_frames} fr)`;
+          if (ds.name === currentDataset) opt.selected = true;
+          select.appendChild(opt);
+        }
+      } catch (e) {}
+    }
+
+    function loadDatasetCards() {
+      const container = document.getElementById('datasetCards');
+      if (!allDatasets.length) {
+        container.innerHTML = '<div style="color:#555;font-size:12px;">No datasets yet</div>';
+        return;
+      }
+      let html = '';
+      for (const ds of allDatasets) {
+        const isActive = ds.name === currentDataset;
+        html += `<div class="dataset-card ${isActive ? 'active' : ''}" onclick="loadDatasetFromCard('${ds.name}')">
+          <div class="dataset-card-name">${ds.name}</div>
+          <div class="dataset-card-stats">${ds.total_episodes} episodes &middot; ${ds.total_frames} frames</div>
+        </div>`;
+      }
+      container.innerHTML = html;
+    }
+
+    async function loadDatasetFromCard(name) {
+      document.getElementById('datasetName').value = name;
+      // Show loading on the card
+      document.querySelectorAll('.dataset-card').forEach(c => c.style.opacity = '0.5');
+      try {
+        const res = await fetch(`/api/dataset/load/${name}`, { method: 'POST' });
+        const data = await res.json();
+        currentDataset = name;
+        document.getElementById('datasetInfo').textContent = `${name} | ${data.episodes} eps, ${data.frames} frames`;
+        loadDatasetCards();
+        loadEpisodes();
+      } finally {
+        document.querySelectorAll('.dataset-card').forEach(c => c.style.opacity = '1');
+      }
+    }
+
+    async function createDataset() {
+      const name = document.getElementById('datasetName').value.trim();
+      if (!name) return alert('Enter a dataset name');
+      const robotType = document.getElementById('robotType').value.trim();
+      btnLoading('btnCreate', true);
+      showToast('createStatus', 'Creating dataset...', 'info', 0);
+      try {
+        const res = await fetch('/api/dataset', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, robot_type: robotType }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast('createStatus', data.error || 'Failed to create', 'error');
+          return;
+        }
+        currentDataset = name;
+        document.getElementById('datasetInfo').textContent = `${name} | ${data.episodes} eps, ${data.frames} frames`;
+        lastEpisodesVersion = -1;
+        loadDatasetList();
+        showToast('createStatus', 'Dataset created successfully', 'success');
+      } catch (e) {
+        showToast('createStatus', 'Error: ' + e.message, 'error');
+      } finally {
+        btnLoading('btnCreate', false);
+      }
+    }
+
+    async function selectDataset() {
+      const name = document.getElementById('datasetSelect').value;
+      if (!name) return alert('Select a dataset first');
+      btnLoading('btnLoad', true);
+      showToast('loadStatus', 'Loading dataset...', 'info', 0);
+      try {
+        const res = await fetch(`/api/dataset/load/${name}`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast('loadStatus', data.error || 'Failed to load', 'error');
+          return;
+        }
+        currentDataset = name;
+        document.getElementById('datasetInfo').textContent = `${name} | ${data.episodes} eps, ${data.frames} frames`;
+        if (data.last_task) {
+          document.getElementById('taskInput').value = data.last_task;
+          syncQuestTask();
+        }
+        lastEpisodesVersion = -1;
+        showToast('loadStatus', 'Dataset loaded successfully', 'success');
+      } catch (e) {
+        showToast('loadStatus', 'Error: ' + e.message, 'error');
+      } finally {
+        btnLoading('btnLoad', false);
+      }
+    }
+
+    // --- Camera view toggles ---
+    const CAM_TOPIC_MAP = {
+      cam_waist: '/cam_waist/image_raw/compressed',
+      cam_chest: '/cam_chest/image_raw/compressed',
+      cam_wrist_l: '/cam_wrist_l/image_raw/compressed',
+      cam_wrist_r: '/cam_wrist_r/image_raw/compressed',
+    };
+    function toggleCam(cb) {
+      const cam = cb.dataset.cam;
+      const visible = cb.checked;
+      // Show/hide camera view
+      const box = document.getElementById('cam_box_' + cam);
+      if (box) box.style.display = visible ? '' : 'none';
+      // Sync with topic checkbox
+      const topicVal = CAM_TOPIC_MAP[cam];
+      const topicCb = document.querySelector(`.topic-check input[value="${topicVal}"]`);
+      if (topicCb && topicCb.checked !== visible) {
+        topicCb.checked = visible;
+      }
+      syncTopicsToBackend();
+    }
+    // Also sync camera checkboxes when topic checkboxes change
+    function syncCamFromTopics() {
+      for (const [cam, topic] of Object.entries(CAM_TOPIC_MAP)) {
+        const topicCb = document.querySelector(`.topic-check input[value="${topic}"]`);
+        const camCb = document.querySelector(`input[data-cam="${cam}"]`);
+        if (topicCb && camCb && camCb.checked !== topicCb.checked) {
+          camCb.checked = topicCb.checked;
+          const box = document.getElementById('cam_box_' + cam);
+          if (box) box.style.display = topicCb.checked ? '' : 'none';
+        }
+      }
+    }
+
+    let questTaskDebounce = null;
+    function syncQuestTask() {
+      clearTimeout(questTaskDebounce);
+      questTaskDebounce = setTimeout(() => _sendTask(), 500);
+    }
+
+    async function _sendTask() {
+      const task = document.getElementById('taskInput').value.trim();
+      await fetch('/api/quest-task', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task }),
+      });
+      return task;
+    }
+
+    async function setTask() {
+      const task = document.getElementById('taskInput').value.trim();
+      if (!task) return alert('Enter a language instruction first');
+      btnLoading('btnSetTask', true);
+      try {
+        await _sendTask();
+        showToast('taskStatus', 'Task set: "' + task + '"', 'success');
+      } catch (e) {
+        showToast('taskStatus', 'Failed to set task', 'error');
+      } finally {
+        btnLoading('btnSetTask', false);
+      }
+    }
+
+    // --- Topic selection ---
+    function getSelectedTopics() {
+      return Array.from(document.querySelectorAll('.topic-check input:checked')).map(cb => cb.value);
+    }
+    function syncTopicsToBackend() {
+      fetch('/api/selected-topics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ topics: getSelectedTopics() }),
+      }).catch(() => {});
+    }
+    function toggleAllTopics(state) {
+      document.querySelectorAll('.topic-check input').forEach(cb => cb.checked = state);
+      syncTopicsToBackend();
+      syncCamFromTopics();
+    }
+    // Sync whenever a topic checkbox changes
+    document.addEventListener('change', (e) => {
+      if (e.target.closest('.topic-check')) {
+        syncTopicsToBackend();
+        syncCamFromTopics();
+      }
+    });
+
+    // --- Recording ---
+    async function startRecording() {
+      const task = document.getElementById('taskInput').value.trim();
+      if (!task) return alert('Enter a language instruction');
+      const topics = getSelectedTopics();
+      if (!topics.length) return alert('Select at least one topic to record');
+      btnLoading('btnStart', true);
+      try {
+        // Ensure quest task is in sync before starting
+        await _sendTask();
+        const res = await fetch('/api/record/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ task, topics }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          isRecording = true;
+          recStartTime = Date.now();
+          recTimerInterval = setInterval(updateRecTimer, 100);
+          speak('Recording started');
+        } else {
+          alert(data.error || 'Failed to start');
+        }
+      } finally {
+        btnLoading('btnStart', false);
+      }
+    }
+
+    async function stopRecording() {
+      btnLoading('btnStop', true);
+      try {
+        const res = await fetch('/api/record/stop', { method: 'POST' });
+        isRecording = false;
+        if (recTimerInterval) clearInterval(recTimerInterval);
+        document.getElementById('recTimer').textContent = '0:00';
+        if (res.ok) {
+          lastEpisodesVersion = -1;
+          speak('Recording stopped');
+        }
+      } finally {
+        btnLoading('btnStop', false);
+      }
+    }
+
+    function updateRecTimer() {
+      const elapsed = Math.floor((Date.now() - recStartTime) / 1000);
+      const min = Math.floor(elapsed / 60);
+      const sec = (elapsed % 60).toString().padStart(2, '0');
+      document.getElementById('recTimer').textContent = `${min}:${sec}`;
+    }
+
+    // --- Episodes ---
+    async function loadEpisodes() {
+      try {
+        const res = await fetch('/api/episodes');
+        const episodes = await res.json();
+        const list = document.getElementById('episodeList');
+        const countEl = document.getElementById('episodeCount');
+
+        if (!episodes.length) {
+          list.innerHTML = '<div class="no-episodes">No episodes recorded yet.<br>Create a dataset and start recording.</div>';
+          countEl.textContent = '';
+          return;
+        }
+
+        countEl.textContent = `${episodes.length} total`;
+        const totalFrames = episodes.reduce((s, e) => s + (e.length || 0), 0);
+        if (currentDataset) {
+          document.getElementById('datasetInfo').textContent =
+            `${currentDataset} | ${episodes.length} eps, ${totalFrames} frames`;
+        }
+
+        // Group by task
+        const byTask = {};
+        for (const ep of episodes) {
+          const task = ep.tasks ? ep.tasks[0] : 'untitled';
+          if (!byTask[task]) byTask[task] = [];
+          byTask[task].push(ep);
+        }
+
+        let html = '';
+        for (const [task, eps] of Object.entries(byTask)) {
+          const totalFrames = eps.reduce((s, e) => s + e.length, 0);
+          html += `<div style="padding:6px 10px;background:#161921;border-radius:4px;margin-bottom:6px;">
+            <div style="font-size:11px;color:#4a9eff;margin-bottom:4px;font-weight:600;">
+              "${task}" <span style="color:#555;font-weight:400;">&mdash; ${eps.length} eps, ${totalFrames} frames</span>
+            </div>`;
+          for (const ep of eps) {
+            const duration = ep.length ? (ep.length / 30).toFixed(1) : '?';
+            html += `<div class="episode-item">
+              <div class="episode-meta">
+                <span class="episode-title">Episode ${ep.episode_index}</span>
+                <span class="episode-stats">${ep.length} frames &middot; ~${duration}s</span>
+              </div>
+              <div class="episode-actions">
+                <button class="btn-secondary btn-sm" onclick="openViewer(${ep.episode_index})" title="View in Rerun">View</button>
+                <button class="btn-danger btn-sm" onclick="deleteEpisode(${ep.episode_index})">Del</button>
+              </div>
+            </div>`;
+          }
+          html += '</div>';
+        }
+        list.innerHTML = html;
+      } catch (e) {}
+    }
+
+    async function deleteEpisode(idx) {
+      if (!confirm(`Delete episode ${idx}?`)) return;
+      const btn = event.target;
+      btnLoading(btn, true);
+      try {
+        await fetch(`/api/episodes/${idx}`, { method: 'DELETE' });
+        lastEpisodesVersion = -1;
+      } finally {
+        btnLoading(btn, false);
+      }
+    }
+
+    // --- Force reload episodes from disk ---
+    async function forceReloadEpisodes() {
+      const btn = document.getElementById('btnReload');
+      const origText = btn.textContent;
+      btnLoading(btn, true);
+      try {
+        await fetch('/api/episodes/reload', { method: 'POST' });
+        lastEpisodesVersion = -1;
+        await loadEpisodes();
+        btn.textContent = 'Reloaded';
+        btn.classList.remove('loading');
+        btn.disabled = false;
+        setTimeout(() => { btn.textContent = origText; }, 2000);
+      } catch (e) {
+        btn.textContent = 'Failed';
+        btn.classList.remove('loading');
+        btn.disabled = false;
+        setTimeout(() => { btn.textContent = origText; }, 2000);
+      }
+    }
+
+    // --- Viewer (Rerun) ---
+    async function openViewer(episodeIndex) {
+      const msgEl = document.getElementById('viewerMsg');
+      const btn = episodeIndex !== undefined ? event?.target : document.getElementById('btnViewer');
+      if (btn) btnLoading(btn, true);
+      msgEl.textContent = 'Launching Rerun viewer...';
+      msgEl.className = 'status-toast show info';
+      try {
+        const body = episodeIndex !== undefined ? { episode: episodeIndex } : {};
+        const res = await fetch('/api/viewer', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          msgEl.textContent = data.error || 'Failed to launch viewer';
+          msgEl.className = 'status-toast show error';
+        } else {
+          msgEl.textContent = (data.message || 'Viewer launched') + ' — Rerun window opened on workcell';
+          msgEl.className = 'status-toast show success';
+        }
+      } catch (e) {
+        msgEl.textContent = 'Error: ' + e.message;
+        msgEl.className = 'status-toast show error';
+      } finally {
+        if (btn) btnLoading(btn, false);
+      }
+      setTimeout(() => { msgEl.className = 'status-toast'; }, 8000);
+    }
+
+    // --- Upload ---
+    async function uploadHF() {
+      const repoId = document.getElementById('hfRepoId').value.trim();
+      if (!repoId) return alert('Enter a HuggingFace repo ID');
+      const token = document.getElementById('hfToken').value.trim();
+      const priv = document.getElementById('hfPrivate').value === 'true';
+      const msgEl = document.getElementById('uploadMsg');
+      btnLoading('btnUpload', true);
+      msgEl.textContent = 'Uploading dataset to HuggingFace...';
+      msgEl.className = 'upload-msg';
+      try {
+        const res = await fetch('/api/upload/huggingface', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ repo_id: repoId, token, private: priv }),
+        });
+        const data = await res.json();
+        msgEl.textContent = data.message || 'Upload started';
+      } catch (e) {
+        msgEl.textContent = 'Upload failed: ' + e.message;
+      }
+      setTimeout(() => { btnLoading('btnUpload', false); }, 3000);
+    }
+
+    async function loadDatasetInfoJson() {
+      const el = document.getElementById('datasetInfoJson');
+      if (!currentDataset) {
+        el.textContent = 'No dataset loaded';
+        return;
+      }
+      try {
+        const res = await fetch('/api/status');
+        const status = await res.json();
+        const res2 = await fetch('/api/episodes');
+        const episodes = await res2.json();
+        const info = {
+          dataset: currentDataset,
+          format: 'LeRobot v2.0',
+          episodes: episodes.length,
+          total_frames: episodes.reduce((s, e) => s + e.length, 0),
+          tasks: [...new Set(episodes.flatMap(e => e.tasks || []))],
+          ros_connected: status.ros_connected,
+        };
+        el.textContent = JSON.stringify(info, null, 2);
+      } catch (e) {
+        el.textContent = 'Error loading info';
+      }
+    }
+
+    // --- Observation live charts ---
+    const OBS_HISTORY_LEN = 100; // 10s at 10Hz
+    // 8 distinct colors for joints within one arm
+    const OBS_ARM_COLORS = [
+      '#ff6b6b','#ffa94d','#ffd43b','#69db7c','#38d9a9','#4dabf7','#748ffc','#da77f2',
+    ];
+    const OBS_ARM_NAMES = ['grip','j1','j2','j3','j4','j5','j6','j7'];
+    let obsStateHistory = [];  // array of {state:[16], action:[16]}
+    let obsNames = [];
+    let obsShowLeft = true, obsShowRight = true;
+    let obsWs = null;
+
+    function obsArmChanged() {
+      obsShowLeft = document.getElementById('obsLeftArm').checked;
+      obsShowRight = document.getElementById('obsRightArm').checked;
+      document.getElementById('obsLeftSection').style.display = obsShowLeft ? '' : 'none';
+      document.getElementById('obsRightSection').style.display = obsShowRight ? '' : 'none';
+      buildObsLegends();
+      renderObsCharts();
+    }
+
+    function buildObsLegends() {
+      for (const [id] of [['obsLeftLegend'],['obsRightLegend']]) {
+        const el = document.getElementById(id);
+        el.innerHTML = OBS_ARM_NAMES.map((n, i) =>
+          `<span class="obs-legend-item"><span class="obs-legend-swatch" style="background:${OBS_ARM_COLORS[i]}"></span>${n}</span>`
+        ).join('') + ' <span class="obs-legend-item" style="margin-left:8px;color:#666;">&#x2500; action &nbsp; &#x2508; state</span>';
+      }
+    }
+
+    function drawArmChart(canvasId, armOffset) {
+      // armOffset: 0 for left (indices 0-7), 8 for right (indices 8-15)
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const W = canvas.width / dpr, H = canvas.height / dpr;
+      const pad = { top: 10, right: 10, bottom: 20, left: 45 };
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
+
+      ctx.clearRect(0, 0, W, H);
+
+      if (!obsStateHistory.length) {
+        ctx.fillStyle = '#444';
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Waiting for ROS data...', W / 2, H / 2);
+        return;
+      }
+
+      // Compute Y range from both state and action for this arm
+      let yMin = Infinity, yMax = -Infinity;
+      for (const frame of obsStateHistory) {
+        for (let j = 0; j < 8; j++) {
+          const idx = armOffset + j;
+          if (frame.state && frame.state[idx] < yMin) yMin = frame.state[idx];
+          if (frame.state && frame.state[idx] > yMax) yMax = frame.state[idx];
+          if (frame.action && frame.action[idx] < yMin) yMin = frame.action[idx];
+          if (frame.action && frame.action[idx] > yMax) yMax = frame.action[idx];
+        }
+      }
+      const yRange = yMax - yMin || 1;
+      yMin -= yRange * 0.08;
+      yMax += yRange * 0.08;
+
+      // Grid lines
+      ctx.strokeStyle = '#1e2130';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([]);
+      const numGridY = 5;
+      for (let g = 0; g <= numGridY; g++) {
+        const y = pad.top + (g / numGridY) * plotH;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(pad.left + plotW, y);
+        ctx.stroke();
+        const val = yMax - (g / numGridY) * (yMax - yMin);
+        ctx.fillStyle = '#555';
+        ctx.font = '9px monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(val.toFixed(2), pad.left - 4, y + 3);
+      }
+
+      // Time axis labels
+      const nFrames = obsStateHistory.length;
+      const secBack = nFrames / 10;
+      ctx.fillStyle = '#555';
+      ctx.font = '9px monospace';
+      ctx.textAlign = 'center';
+      for (let s = 0; s <= Math.floor(secBack); s += 2) {
+        const x = pad.left + plotW - (s / secBack) * plotW;
+        if (x < pad.left) break;
+        ctx.fillText(s === 0 ? 'now' : `-${s}s`, x, H - 4);
+      }
+
+      // Helper to draw one set of lines
+      function drawLines(dataKey, dashed) {
+        for (let j = 0; j < 8; j++) {
+          const idx = armOffset + j;
+          ctx.strokeStyle = OBS_ARM_COLORS[j];
+          ctx.lineWidth = dashed ? 2.0 : 1.8;
+          ctx.setLineDash(dashed ? [6, 4] : []);
+          ctx.beginPath();
+          let started = false;
+          for (let f = 0; f < nFrames; f++) {
+            const vals = obsStateHistory[f][dataKey];
+            if (!vals) continue;
+            const x = pad.left + (f / (OBS_HISTORY_LEN - 1)) * plotW;
+            const y = pad.top + plotH - ((vals[idx] - yMin) / (yMax - yMin)) * plotH;
+            if (!started) { ctx.moveTo(x, y); started = true; }
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+      }
+
+      // Draw action (solid) first, then state (dotted) on top so dashes are visible
+      drawLines('action', false);
+      drawLines('state', true);
+
+      // Border
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#2a2d37';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+    }
+
+    function renderObsCharts() {
+      if (obsShowLeft) drawArmChart('obsLeftCanvas', 0);
+      if (obsShowRight) drawArmChart('obsRightCanvas', 8);
+    }
+
+    function resizeObsCanvas(canvas) {
+      if (!canvas) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.floor(rect.width);
+      canvas.style.width = w + 'px';
+      canvas.style.height = '180px';
+      canvas.width = w * dpr;
+      canvas.height = 180 * dpr;
+      canvas.getContext('2d').scale(dpr, dpr);
+    }
+
+    function connectObservationWS() {
+      if (obsWs && (obsWs.readyState === WebSocket.OPEN || obsWs.readyState === WebSocket.CONNECTING)) return;
+      resizeObsCanvas(document.getElementById('obsLeftCanvas'));
+      resizeObsCanvas(document.getElementById('obsRightCanvas'));
+      obsWs = new WebSocket(`ws://${location.host}/ws/observation`);
+      obsWs.onmessage = (evt) => {
+        const data = JSON.parse(evt.data);
+        obsNames = data.names || [];
+        obsStateHistory.push({ state: data.state, action: data.action });
+        if (obsStateHistory.length > OBS_HISTORY_LEN) obsStateHistory.shift();
+        if (obsActive) renderObsCharts();
+      };
+      obsWs.onclose = () => { setTimeout(connectObservationWS, 2000); };
+      obsWs.onerror = () => { obsWs.close(); };
+    }
+
+    // --- Chart modal (click to enlarge + zoom) ---
+    let modalArmOffset = null; // 0=left, 8=right
+    let modalYZoom = 1.0;
+    let modalTZoom = 1.0; // 1.0 = full 10s, 2.0 = last 5s, etc.
+
+    function openChartModal(armOffset) {
+      modalArmOffset = armOffset;
+      modalYZoom = 1.0;
+      modalTZoom = 1.0;
+      const modal = document.getElementById('chartModal');
+      modal.classList.add('open');
+      document.getElementById('chartModalTitle').textContent = armOffset === 0 ? 'Left Arm' : 'Right Arm';
+      // Build legend
+      document.getElementById('chartModalLegend').innerHTML =
+        OBS_ARM_NAMES.map((n, i) =>
+          `<span class="obs-legend-item"><span class="obs-legend-swatch" style="background:${OBS_ARM_COLORS[i]}"></span>${n}</span>`
+        ).join('') + ' <span class="obs-legend-item" style="margin-left:12px;color:#666;">&#x2500; action &nbsp; &#x2508; state</span>';
+      resizeModalCanvas();
+      renderModalChart();
+    }
+
+    function closeChartModal() {
+      document.getElementById('chartModal').classList.remove('open');
+      modalArmOffset = null;
+    }
+
+    function resizeModalCanvas() {
+      const canvas = document.getElementById('chartModalCanvas');
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.min(Math.floor(window.innerWidth * 0.92), 1400);
+      const h = Math.min(Math.floor(window.innerHeight * 0.65), 600);
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.getContext('2d').scale(dpr, dpr);
+    }
+
+    function renderModalChart() {
+      if (modalArmOffset === null) return;
+      const canvas = document.getElementById('chartModalCanvas');
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const W = canvas.width / dpr, H = canvas.height / dpr;
+      const pad = { top: 16, right: 16, bottom: 28, left: 55 };
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
+      const off = modalArmOffset;
+
+      ctx.clearRect(0, 0, W, H);
+
+      if (!obsStateHistory.length) {
+        ctx.fillStyle = '#444'; ctx.font = '14px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('Waiting for data...', W / 2, H / 2);
+        return;
+      }
+
+      // Time zoom: only show the last portion of history
+      const visibleCount = Math.max(10, Math.floor(OBS_HISTORY_LEN / modalTZoom));
+      const startIdx = Math.max(0, obsStateHistory.length - visibleCount);
+      const visibleData = obsStateHistory.slice(startIdx);
+
+      // Y range with zoom
+      let yMin = Infinity, yMax = -Infinity;
+      for (const frame of visibleData) {
+        for (let j = 0; j < 8; j++) {
+          const idx = off + j;
+          if (frame.state) { yMin = Math.min(yMin, frame.state[idx]); yMax = Math.max(yMax, frame.state[idx]); }
+          if (frame.action) { yMin = Math.min(yMin, frame.action[idx]); yMax = Math.max(yMax, frame.action[idx]); }
+        }
+      }
+      let yRange = yMax - yMin || 1;
+      // Apply Y zoom (zoom into center)
+      const yCenter = (yMin + yMax) / 2;
+      const halfRange = (yRange / 2) / modalYZoom;
+      yMin = yCenter - halfRange - yRange * 0.05;
+      yMax = yCenter + halfRange + yRange * 0.05;
+
+      // Grid
+      ctx.strokeStyle = '#1e2130'; ctx.lineWidth = 1; ctx.setLineDash([]);
+      const numGridY = 6;
+      for (let g = 0; g <= numGridY; g++) {
+        const y = pad.top + (g / numGridY) * plotH;
+        ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(pad.left + plotW, y); ctx.stroke();
+        const val = yMax - (g / numGridY) * (yMax - yMin);
+        ctx.fillStyle = '#666'; ctx.font = '11px monospace'; ctx.textAlign = 'right';
+        ctx.fillText(val.toFixed(3), pad.left - 6, y + 4);
+      }
+
+      // Time axis
+      const secVisible = visibleCount / 10;
+      ctx.fillStyle = '#666'; ctx.font = '10px monospace'; ctx.textAlign = 'center';
+      for (let s = 0; s <= Math.floor(secVisible); s += Math.max(1, Math.floor(secVisible / 8))) {
+        const x = pad.left + plotW - (s / secVisible) * plotW;
+        if (x < pad.left) break;
+        ctx.fillText(s === 0 ? 'now' : `-${s}s`, x, H - 8);
+      }
+
+      // Draw lines helper
+      function drawModalLines(dataKey, dashed) {
+        for (let j = 0; j < 8; j++) {
+          const idx = off + j;
+          ctx.strokeStyle = OBS_ARM_COLORS[j];
+          ctx.lineWidth = dashed ? 2.0 : 2.2;
+          ctx.setLineDash(dashed ? [8, 5] : []);
+          ctx.beginPath();
+          let started = false;
+          for (let f = 0; f < visibleData.length; f++) {
+            const vals = visibleData[f][dataKey];
+            if (!vals) continue;
+            const x = pad.left + (f / (visibleCount - 1)) * plotW;
+            const y = pad.top + plotH - ((vals[idx] - yMin) / (yMax - yMin)) * plotH;
+            if (!started) { ctx.moveTo(x, y); started = true; }
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+      }
+
+      drawModalLines('action', false);
+      drawModalLines('state', true);
+
+      // Border
+      ctx.setLineDash([]); ctx.strokeStyle = '#2a2d37'; ctx.lineWidth = 1;
+      ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+
+      // Zoom info
+      ctx.fillStyle = '#555'; ctx.font = '10px sans-serif'; ctx.textAlign = 'right';
+      ctx.fillText(`Y zoom: ${modalYZoom.toFixed(1)}x  Time: ${modalTZoom.toFixed(1)}x`, W - pad.right, pad.top - 4);
+    }
+
+    // Scroll to zoom on modal canvas (stop propagation so overlay click doesn't close)
+    document.getElementById('chartModalCanvas').addEventListener('click', (e) => { e.stopPropagation(); });
+    document.getElementById('chartModalCanvas').addEventListener('wheel', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const delta = e.deltaY > 0 ? 0.85 : 1.18;
+      if (e.shiftKey) {
+        modalTZoom = Math.max(0.5, Math.min(10, modalTZoom * delta));
+      } else {
+        modalYZoom = Math.max(0.5, Math.min(20, modalYZoom * delta));
+      }
+      renderModalChart();
+    });
+
+    // Click handlers on small charts
+    document.getElementById('obsLeftCanvas').addEventListener('click', () => openChartModal(0));
+    document.getElementById('obsRightCanvas').addEventListener('click', () => openChartModal(8));
+
+    // Keep modal updating while open
+    const _origRenderObs = renderObsCharts;
+    renderObsCharts = function() {
+      _origRenderObs();
+      if (modalArmOffset !== null) renderModalChart();
+    };
+
+    // --- Replay ---
+    const REPLAY_JOINT_NAMES = ['j1','j2','j3','j4','j5','j6','j7','grip'];
+    const REPLAY_JOINT_LIMITS = [
+      [-3.49, 1.40], [-3.14, 0.0], [-1.57, 1.57], [0.0, 2.44],
+      [-1.57, 1.57], [-0.79, 0.79], [-1.57, 1.57], [0.0, 0.05]
+    ];
+    let replaySliderValues = { left: new Array(8).fill(0), right: new Array(8).fill(0) };
+    let replayLiveValues = { left: new Array(8).fill(0), right: new Array(8).fill(0) }; // latest from robot
+    let replayStatusInterval = null;
+    let replaySliderThrottle = 0;
+    let replayInitialized = false;
+    let replayJointWs = null;
+    let replaySliderDragging = false; // Don't override sliders while user is dragging
+    let replayDirtyJoints = {}; // tracks which joints the user has changed
+
+    function initReplayTab() {
+      if (replayInitialized) return;
+      replayInitialized = true;
+      for (const side of ['Left', 'Right']) {
+        const container = document.getElementById('sliders' + side);
+        const sideKey = side.toLowerCase();
+        let html = '';
+        for (let j = 0; j < 8; j++) {
+          const name = REPLAY_JOINT_NAMES[j];
+          const [lo, hi] = REPLAY_JOINT_LIMITS[j];
+          html += '<div class="replay-slider-row">' +
+            '<label>' + name + '</label>' +
+            '<input type="range" min="' + lo + '" max="' + hi + '" step="0.001" value="0" ' +
+            'data-side="' + sideKey + '" data-joint="' + j + '" oninput="onSliderInput(this)">' +
+            '<span class="slider-val" id="sv_' + sideKey + '_' + j + '">0.000</span>' +
+            '</div>';
+        }
+        container.innerHTML = html;
+      }
+      populateReplayEpisodes();
+    }
+
+    function onSliderInput(el) {
+      replaySliderDragging = true;
+      const side = el.dataset.side;
+      const j = parseInt(el.dataset.joint);
+      const val = parseFloat(el.value);
+      replayDirtyJoints[side + '_' + j] = val;
+      document.getElementById('sv_' + side + '_' + j).textContent = val.toFixed(3);
+      // Throttle to ~30Hz
+      const now = Date.now();
+      if (now - replaySliderThrottle < 33) return;
+      replaySliderThrottle = now;
+      sendSliderCommand();
+    }
+
+    // Release drag lock after a delay so the arm has time to reach target
+    document.addEventListener('mouseup', () => { setTimeout(() => { replaySliderDragging = false; replayDirtyJoints = {}; }, 1000); });
+    document.addEventListener('touchend', () => { setTimeout(() => { replaySliderDragging = false; replayDirtyJoints = {}; }, 1000); });
+
+    function connectReplayJointWS() {
+      if (replayJointWs && (replayJointWs.readyState === WebSocket.OPEN || replayJointWs.readyState === WebSocket.CONNECTING)) return;
+      replayJointWs = new WebSocket('ws://' + location.host + '/ws/joints');
+      replayJointWs.onmessage = (evt) => {
+        const d = JSON.parse(evt.data);
+        if (!d.position || d.position.length < 16) return;
+        // State order: [gripper, j1..j7] per arm -> command order: [j1..j7, gripper]
+        const ls = d.position.slice(0, 8);
+        const rs = d.position.slice(8, 16);
+        replayLiveValues.left = ls.slice(1).concat([ls[0]]);
+        replayLiveValues.right = rs.slice(1).concat([rs[0]]);
+        if (replaySliderDragging) return; // Don't override sliders while user is dragging
+        replaySliderValues.left = replayLiveValues.left.slice();
+        replaySliderValues.right = replayLiveValues.right.slice();
+        updateSliderUI();
+      };
+      replayJointWs.onclose = () => {
+        replayJointWs = null;
+        // Reconnect if tab is still active
+        if (document.querySelector('.tab[data-tab="replay"]').classList.contains('active')) {
+          setTimeout(connectReplayJointWS, 2000);
+        }
+      };
+      replayJointWs.onerror = () => { replayJointWs.close(); };
+    }
+
+    function sendSliderCommand() {
+      // Send only the joints the user changed — backend merges with current commands
+      if (!Object.keys(replayDirtyJoints).length) return;
+      fetch('/api/replay/command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ overrides: replayDirtyJoints }),
+      }).catch(() => {});
+    }
+
+    function readCurrentJoints() {
+      // Force-refresh sliders from current joint state (one-shot)
+      replaySliderDragging = false;
+      // The live WS will update on next message
+    }
+
+    function updateSliderUI() {
+      for (const side of ['left', 'right']) {
+        for (let j = 0; j < 8; j++) {
+          const val = replaySliderValues[side][j];
+          const slider = document.querySelector('input[data-side="' + side + '"][data-joint="' + j + '"]');
+          if (slider) slider.value = val;
+          const label = document.getElementById('sv_' + side + '_' + j);
+          if (label) label.textContent = val.toFixed(3);
+        }
+      }
+    }
+
+    async function populateReplayEpisodes() {
+      try {
+        // Try cache first, if empty force reload from disk
+        let res = await fetch('/api/episodes');
+        let episodes = await res.json();
+        if (!episodes.length) {
+          await fetch('/api/episodes/reload', { method: 'POST' });
+          res = await fetch('/api/episodes');
+          episodes = await res.json();
+        }
+        const select = document.getElementById('replayEpisodeSelect');
+        select.innerHTML = '';
+        if (!episodes.length) {
+          select.innerHTML = '<option value="">No episodes — load a dataset first</option>';
+          return;
+        }
+        for (const ep of episodes) {
+          const opt = document.createElement('option');
+          opt.value = ep.episode_index;
+          const dur = ep.length ? (ep.length / 30).toFixed(1) : '?';
+          const task = ep.tasks ? ep.tasks[0] : '';
+          opt.textContent = 'Ep ' + ep.episode_index + ' (' + ep.length + ' fr, ~' + dur + 's) ' + task.substring(0, 30);
+          select.appendChild(opt);
+        }
+      } catch(e) {}
+    }
+
+    async function loadReplayEpisode() {
+      const select = document.getElementById('replayEpisodeSelect');
+      const epIdx = select.value;
+      if (!epIdx && epIdx !== '0') return;
+      btnLoading('btnReplayLoad', true);
+      showToast('replayStatus', 'Loading episode...', 'info', 0);
+      try {
+        const res = await fetch('/api/replay/load/' + epIdx, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast('replayStatus', data.error || 'Load failed', 'error');
+          return;
+        }
+        document.getElementById('replayTimeline').max = data.frames - 1;
+        document.getElementById('replayTimeline').value = 0;
+        document.getElementById('replayFrameLabel').textContent = '0 / ' + data.frames;
+        document.getElementById('replayInfo').textContent = 'Episode ' + epIdx + ': ' + data.frames + ' frames @ ' + data.fps + ' fps';
+        document.getElementById('btnReplayPlay').disabled = false;
+        document.getElementById('btnReplayPause').disabled = false;
+        document.getElementById('btnReplayStop').disabled = false;
+        showToast('replayStatus', 'Episode loaded', 'success');
+      } catch(e) {
+        showToast('replayStatus', 'Error: ' + e.message, 'error');
+      } finally {
+        btnLoading('btnReplayLoad', false);
+      }
+    }
+
+    async function playReplay() {
+      await fetch('/api/replay/play', { method: 'POST' });
+      showToast('replayStatus', 'Playing...', 'info', 0);
+    }
+    async function pauseReplay() {
+      await fetch('/api/replay/pause', { method: 'POST' });
+      showToast('replayStatus', 'Paused', 'info', 2000);
+    }
+    async function stopReplay() {
+      await fetch('/api/replay/stop', { method: 'POST' });
+      document.getElementById('replayTimeline').value = 0;
+      document.getElementById('replayFrameLabel').textContent = '0 / ' + document.getElementById('replayTimeline').max;
+      showToast('replayStatus', 'Stopped', 'info', 2000);
+    }
+
+    async function seekReplay(frame) {
+      document.getElementById('replayFrameLabel').textContent = frame + ' / ' + document.getElementById('replayTimeline').max;
+      await fetch('/api/replay/seek', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ frame: parseInt(frame) }),
+      });
+    }
+
+    async function setReplaySpeed(speed) {
+      document.getElementById('replaySpeedLabel').textContent = parseFloat(speed).toFixed(2) + 'x';
+      await fetch('/api/replay/speed', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ speed: parseFloat(speed) }),
+      });
+    }
+
+    let prevReplayState = '';
+    function pollReplayStatus() {
+      fetch('/api/replay/status').then(r => r.json()).then(data => {
+        const timeline = document.getElementById('replayTimeline');
+        const label = document.getElementById('replayFrameLabel');
+        const toast = document.getElementById('replayStatus');
+        if (data.total_frames > 0) {
+          timeline.max = data.total_frames - 1;
+          timeline.value = data.frame;
+          label.textContent = data.frame + ' / ' + data.total_frames;
+        }
+        // Show state transitions
+        if (data.state !== prevReplayState) {
+          if (data.state === 'initializing') {
+            showToast('replayStatus', 'Initializing — moving to start position...', 'info', 0);
+          } else if (data.state === 'playing') {
+            showToast('replayStatus', 'Playing...', 'info', 0);
+          } else if (data.state === 'done') {
+            showToast('replayStatus', 'Replay complete', 'success', 5000);
+          } else if (data.state === 'paused') {
+            showToast('replayStatus', 'Paused', 'info', 0);
+          } else if (data.state === 'idle' && prevReplayState === 'playing') {
+            showToast('replayStatus', 'Stopped', 'info', 3000);
+          }
+          prevReplayState = data.state;
+        }
+      }).catch(() => {});
+    }
+
+    // --- Init ---
+    connectCameraWS();
+    connectJointWS();
+    setInterval(pollStatus, 500);
+    loadDatasetList();
+    buildObsLegends();
+  </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+*.txt
+*.md
+*/__pycache__/
+*/.venv
+*/.env
+*/assets/
